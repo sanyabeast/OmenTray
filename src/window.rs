@@ -21,6 +21,10 @@ use std::collections::VecDeque;
 use std::io::{BufRead, Write};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowExW, GetWindowThreadProcessId, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow,
+};
+use windows::core::HSTRING;
 
 pub(crate) const HEAT: Color32 = palette::ORANGE;
 pub(crate) const GPU: Color32 = palette::GREEN;
@@ -46,6 +50,7 @@ enum Tab {
     Settings,
 }
 
+const TITLE: &str = "OmenTray";
 const TABS_HEIGHT: f32 = 30.0;
 
 struct Window {
@@ -94,7 +99,7 @@ pub fn run() -> Result<(), String> {
     let side = icon::SIZE as u32;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("OmenTray")
+            .with_title(TITLE)
             .with_inner_size([660.0, 660.0])
             .with_min_inner_size([640.0, 600.0])
             .with_icon(egui::IconData { rgba: pixels, width: side, height: side }),
@@ -108,6 +113,9 @@ pub fn run() -> Result<(), String> {
             for line in std::io::stdin().lock().lines() {
                 let Ok(line) = line else { break };
                 if let Some(message) = ToWindow::decode(&line) {
+                    if matches!(message, ToWindow::Focus) {
+                        come_forward();
+                    }
                     let _ = tx.send(message);
                     ctx.request_repaint();
                 }
@@ -123,6 +131,27 @@ pub fn run() -> Result<(), String> {
         }))
     }))
     .map_err(|e| e.to_string())
+}
+
+/// Not through egui: it leaves such a request undone while the window is minimised.
+fn come_forward() {
+    let title = HSTRING::from(TITLE);
+    let mut found = None;
+    unsafe {
+        // The tray has a hidden window with the same title, in its own process
+        while let Ok(window) = FindWindowExW(None, found, None, &title) {
+            let mut owner = 0;
+            GetWindowThreadProcessId(window, Some(&mut owner));
+            if owner == std::process::id() {
+                if IsIconic(window).as_bool() {
+                    let _ = ShowWindow(window, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(window);
+                return;
+            }
+            found = Some(window);
+        }
+    }
 }
 
 impl eframe::App for Window {
@@ -169,10 +198,7 @@ impl Window {
     fn receive(&mut self, ctx: &egui::Context) {
         while let Ok(message) = self.inbox.try_recv() {
             match message {
-                ToWindow::Focus => {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                }
+                ToWindow::Focus => {} // done where it arrives
                 ToWindow::Curves(curves) if self.dragged.is_none() => self.curves = curves,
                 ToWindow::Curves(_) => {}
                 ToWindow::Plans(plans) => self.plans = plans,

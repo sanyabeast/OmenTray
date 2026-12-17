@@ -42,6 +42,7 @@ If you want to adapt the app to another board, start with `src/board.rs` and `sr
 - **Power.** Battery charge, health and time left, and how many watts go to the CPU cores, the rest of the chip, the built-in graphics, the NVIDIA GPU and the backlight.
 - **Plans.** Fan mode, Windows power mode, Turbo Boost, CPU frequency limit, refresh rate and brightness, switched when you plug in or unplug.
 - **Tray icon.** Its colour shows the mode, a yellow dot GPU boost. The mouse wheel over it can change the brightness, and a middle click can switch GPU boost, a mode or Night light.
+- **Recycle Bin.** The tray menu shows how much is in it, opens it and empties it.
 - **Keys.** The Omen key opens the window. The calculator key can open Task Manager or any command.
 - **Sleep.** The mouse and the touchpad can be switched off while the screen is off, so that they do not wake the laptop in a bag. A key or the power button still wakes it.
 - **Log.** If you switch it on, one CSV file a day with temperatures, speeds and watts in `%APPDATA%\OmenTray\logs`.

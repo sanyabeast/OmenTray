@@ -20,6 +20,7 @@ mod plan_view;
 pub mod pointers;
 pub mod power;
 mod power_view;
+pub mod recycle_bin;
 pub mod rules;
 mod scene;
 pub mod screen;

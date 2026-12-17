@@ -8,6 +8,7 @@ use omentray::link::{FromWindow, ToWindow};
 use omentray::load_test;
 use omentray::plan::HERTZ;
 use omentray::pointers::Pointers;
+use omentray::recycle_bin;
 use omentray::settings::Middle;
 use omentray::wheel;
 use omentray::worker::{Command, Worker};
@@ -38,6 +39,8 @@ const ID_WINDOW: usize = 400;
 const ID_LOG: usize = 500;
 const ID_HERTZ: usize = 600; // + index in HERTZ
 const ID_BRIGHTNESS: usize = 700; // + percent
+const ID_BIN_OPEN: usize = 900;
+const ID_BIN_EMPTY: usize = 901;
 /// Percent for one notch of the wheel.
 const WHEEL_STEP: i32 = 5;
 
@@ -390,6 +393,16 @@ unsafe fn show_menu(hwnd: HWND) -> windows::core::Result<()> {
         add(checked(s.boost_wanted), ID_BOOST, boost)?;
         add(checked(logging), ID_LOG, "Write log")?;
         separator()?;
+        let bin = CreatePopupMenu()?;
+        let contents = recycle_bin::Contents::read();
+        let about = contents.as_ref().map_or("Contents unknown".into(), |c| c.describe());
+        AppendMenuW(bin, MF_STRING | MF_GRAYED, 0, &HSTRING::from(about))?;
+        AppendMenuW(bin, MF_SEPARATOR, 0, PCWSTR::null())?;
+        AppendMenuW(bin, MF_STRING, ID_BIN_OPEN, w!("Open"))?;
+        let nothing = contents.is_some_and(|c| c.items == 0);
+        AppendMenuW(bin, MF_STRING | if nothing { MF_GRAYED } else { MF_ENABLED }, ID_BIN_EMPTY, w!("Empty..."))?;
+        AppendMenuW(menu, MF_POPUP, bin.0 as usize, w!("Recycle Bin"))?;
+        separator()?;
         add(MF_UNCHECKED, ID_QUIT, "Exit")?;
 
         let at = pointer();
@@ -400,6 +413,12 @@ unsafe fn show_menu(hwnd: HWND) -> windows::core::Result<()> {
             ID_BOOST => worker.send(Command::Boost(!s.boost_wanted)),
             ID_LOG => worker.send(Command::Log(!logging)),
             ID_QUIT => DestroyWindow(hwnd)?,
+            ID_BIN_OPEN => {
+                if let Err(e) = recycle_bin::open() {
+                    show_error(&e.to_string());
+                }
+            }
+            ID_BIN_EMPTY => recycle_bin::empty(),
             ID_WINDOW => {
                 if let Err(e) = open_window(hwnd) {
                     show_error(&e.to_string());

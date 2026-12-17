@@ -9,6 +9,15 @@ use windows::core::{BSTR, IUnknown, Interface, PCWSTR, w};
 
 pub type Result<T> = std::result::Result<T, String>;
 
+/// The highest fan levels ever sent, the fans' full speed here (6000 / 6300 RPM). Owners report that asking 8BAB for
+/// 100 can lock the embedded controller until a restart, so this holds even if a mode or a curve asks for more.
+pub const MAX_LEVELS: (u8, u8) = (60, 63);
+
+/// Levels as they may go to the BIOS.
+pub fn safe_levels(cpu: u8, gpu: u8) -> (u8, u8) {
+    (cpu.min(MAX_LEVELS.0), gpu.min(MAX_LEVELS.1))
+}
+
 /// The only commands this program ever sends. All were verified on board 8BAB.
 pub trait Bios {
     /// 0x10: fan count. Also arms manual fan control for about 120 s.
@@ -148,6 +157,7 @@ impl Bios for WmiBios {
         self.call(0x10, [0; 4], 4).map(|_| ())
     }
     fn set_levels(&mut self, cpu: u8, gpu: u8) -> Result<()> {
+        let (cpu, gpu) = safe_levels(cpu, gpu);
         self.call(0x2E, [cpu, gpu, 0, 0], 0).map(|_| ())
     }
     fn set_default_mode(&mut self) -> Result<()> {
@@ -166,5 +176,19 @@ impl Bios for WmiBios {
     }
     fn sensor(&mut self) -> Result<u8> {
         Ok(self.call(0x23, [1, 0, 0, 0], 4)?[0])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn levels_never_pass_full_speed() {
+        assert_eq!(safe_levels(0, 0), (0, 0)); // automatic stays automatic
+        assert_eq!(safe_levels(23, 26), (23, 26));
+        assert_eq!(safe_levels(60, 63), (60, 63));
+        assert_eq!(safe_levels(100, 100), (60, 63));
+        assert_eq!(safe_levels(255, 64), (60, 63));
     }
 }

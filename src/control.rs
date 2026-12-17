@@ -23,7 +23,7 @@ impl Mode {
             Mode::Auto | Mode::Custom => None,
             Mode::Quiet => Some((23, 26)),
             Mode::Cool => Some((40, 43)),
-            Mode::Max => Some((60, 63)),
+            Mode::Max => Some(crate::bios::MAX_LEVELS),
         }
     }
 

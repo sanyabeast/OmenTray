@@ -1,0 +1,1 @@
+IntelMSR.bin is from https://github.com/namazso/PawnIO.Modules release 0.2.12, unmodified. LGPL-2.1-or-later, see COPYING.

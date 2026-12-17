@@ -141,6 +141,7 @@ fn columns(
         ("hertz", text(power.hertz)),
         ("power_mode", text(power.power_mode.map(|m| m.name()))),
         ("turbo", text(power.turbo)),
+        ("cpu_limit", text(power.cpu_limit)),
         ("saver", flag(power.saver)),
         ("error", s.error.as_deref().unwrap_or("").replace([',', '"', '\r', '\n'], " ")),
     ]
@@ -187,7 +188,7 @@ mod tests {
         s.error = Some("a,b\nc".into());
         record(12, &s); // a change is written at once
         let text = std::fs::read_to_string(folder.join("2026-12-16.csv")).unwrap();
-        assert!(text.starts_with("# 2026-12-16 10:00:00 OmenTray 0.1.0 commit "), "{text}");
+        assert!(text.starts_with(concat!("# 2026-12-16 10:00:00 OmenTray ", env!("CARGO_PKG_VERSION"), " commit ")), "{text}");
         let lines: Vec<&str> = text.lines().skip(1).collect();
         assert_eq!(lines.len(), 4);
         assert!(lines[0].starts_with("time,mode,boost,cpu,cpu_max,") && lines[0].ends_with(",error"));
@@ -229,7 +230,7 @@ mod tests {
         let text = std::fs::read_to_string(&path).unwrap();
         let times: Vec<&str> = text.lines().skip(2).map(|l| &l.trim_start_matches("# ")[11..16]).collect();
         assert_eq!(times, ["10:00", "10:01", "10:02", "10:02", "10:03"]);
-        assert!(text.ends_with(",,42,,,,,0,,-21.4,,,,,0,\n"));
+        assert!(text.ends_with(",,42,,,,,0,,-21.4,,,,,,0,\n"));
         std::fs::remove_dir_all(folder).unwrap();
     }
 

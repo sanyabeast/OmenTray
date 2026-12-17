@@ -40,7 +40,7 @@ If you want to adapt the app to another board, start with `src/board.rs` and `sr
 - **Fans.** Auto (the firmware decides), Quiet (2300 / 2600 RPM, faster when hot), Cool (4000 / 4300), Max (6000 / 6300) and Custom: your own curves for the CPU and the GPU. In Quiet, Cool and Custom a safety minimum speeds the fans up when a chip gets hot, whatever the curve says.
 - **GPU boost.** Raises the power limit of the GPU from 80 to 140 W. The BIOS refuses this on battery, so the app waits until the laptop is plugged in.
 - **Power.** Battery charge, health and time left, and how many watts go to the CPU cores, the rest of the chip, the built-in graphics, the NVIDIA GPU and the backlight.
-- **Plans.** Fan mode, Windows power mode, Turbo Boost, refresh rate and brightness, switched when you plug in or unplug.
+- **Plans.** Fan mode, Windows power mode, Turbo Boost, CPU frequency limit, refresh rate and brightness, switched when you plug in or unplug.
 - **Tray icon.** Its colour shows the mode, a yellow dot GPU boost. The mouse wheel over it can change the brightness, and a middle click can switch GPU boost, a mode or Night light.
 - **Keys.** The Omen key opens the window. The calculator key can open Task Manager or any command.
 - **Log.** If you switch it on, one CSV file a day with temperatures, speeds and watts in `%APPDATA%\OmenTray\logs`.
@@ -58,7 +58,7 @@ On Exit the fans go back to the firmware and the GPU to 80 W; before sleep the f
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-The script asks for administrator rights, copies the exe to `C:\Program Files\OmenTray` and starts it with Windows. To remove it, run the same command with `-Uninstall` at the end. You can also just start `omentray.exe` without installing.
+The script asks for administrator rights, copies the exe to `C:\Program Files\OmenTray` and starts it with Windows. To remove it, run the same command with `-Uninstall` at the end; set the CPU limit to No limit first, because Windows keeps it. You can also just start `omentray.exe` without installing.
 
 The exe is not signed, so Windows SmartScreen may warn about it. If you would rather not trust a stranger's program that runs as administrator, build it yourself.
 

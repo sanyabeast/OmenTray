@@ -2,7 +2,7 @@
 
 use crate::bios::Result;
 use crate::plan::PowerMode;
-use crate::windows_plan::{critical_level, present_power_mode, present_turbo};
+use crate::windows_plan::{critical_level, present_cpu_limit, present_power_mode, present_turbo};
 use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
@@ -39,6 +39,8 @@ pub struct Power {
     pub power_mode: Option<PowerMode>,
     /// Number of the Turbo Boost mode in the Windows plan.
     pub turbo: Option<u32>,
+    /// MHz, 0 for no limit.
+    pub cpu_limit: Option<u32>,
     pub saver: bool,
 }
 
@@ -199,6 +201,7 @@ impl PowerReader {
         power.saver = known && status.SystemStatusFlag == 1;
         power.power_mode = present_power_mode();
         power.turbo = present_turbo(power.online);
+        power.cpu_limit = present_cpu_limit(power.online);
         if self.screen.is_none() {
             self.screen = Device::open(w!(r"\\.\LCD"), FILE_GENERIC_READ.0).ok();
         }

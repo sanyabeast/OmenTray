@@ -44,6 +44,11 @@ pub fn present_turbo(online: bool) -> Option<u32> {
     read(online, &active_scheme().ok()?, &PROCESSOR, &BOOST_MODE)
 }
 
+/// Highest frequency of the performance cores in MHz, 0 for no limit.
+pub fn present_cpu_limit(online: bool) -> Option<u32> {
+    read(online, &active_scheme().ok()?, &PROCESSOR, &CPU_LIMIT)
+}
+
 /// Charge in percent at which Windows hibernates.
 pub fn critical_level() -> Option<u32> {
     read(false, &active_scheme().ok()?, &BATTERY, &CRITICAL)
@@ -58,6 +63,8 @@ pub fn set_power_mode(mode: PowerMode) -> Result<()> {
 
 const PROCESSOR: GUID = GUID::from_u128(0x54533251_82be_4824_96c1_47b60b740d00);
 const BOOST_MODE: GUID = GUID::from_u128(0xbe337238_0d82_4146_a960_4f3749d470c7);
+/// "Maximum processor frequency for Processor Power Efficiency Class 1": the performance cores.
+const CPU_LIMIT: GUID = GUID::from_u128(0x75b0ae3f_bce0_45a7_8c89_c9611c25e101);
 const BATTERY: GUID = GUID::from_u128(0xe73a048d_bf27_4f12_9731_8b2076e8891f);
 const CRITICAL: GUID = GUID::from_u128(0x9a66d8d7_4ff7_4ef9_b5a2_5a326ca2a469);
 const DISPLAY: GUID = GUID::from_u128(0x7516b95f_f776_4464_8c53_06167f40cc99);
@@ -94,10 +101,11 @@ pub fn present_brightness(online: bool) -> Option<u8> {
     read(online, &active_scheme().ok()?, &DISPLAY, &BRIGHTNESS).map(|b| b.min(100) as u8)
 }
 
-/// Writes Turbo Boost and brightness to the active Windows plan, which has a value for each power source.
+/// Writes Turbo Boost, the CPU limit and brightness to the active Windows plan, which has a value for each power source.
 pub fn write(online: bool, plan: &Plan) -> Result<()> {
     let wanted = [
         (PROCESSOR, BOOST_MODE, plan.turbo.map(Turbo::index)),
+        (PROCESSOR, CPU_LIMIT, plan.cpu_limit),
         (DISPLAY, BRIGHTNESS, plan.brightness.map(u32::from)),
     ];
     let id = active_scheme()?;

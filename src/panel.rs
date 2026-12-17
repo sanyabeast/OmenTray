@@ -87,6 +87,42 @@ pub fn button(ui: &mut egui::Ui, text: &str, on: bool, fill: Color32) -> bool {
     response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
+/// A field for one line, with the usual menu on a right click: egui has only the keys. True when the user leaves it.
+pub fn edit(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str) -> bool {
+    let mut output = egui::TextEdit::singleline(text).hint_text(hint).desired_width(width).show(ui);
+    let response = &output.response.response;
+    let selected = output.state.cursor.char_range().is_some_and(|r| !r.is_empty());
+    let mut all = false;
+    response.context_menu(|ui| {
+        let command = |ui: &mut egui::Ui, name: &str, on: bool| {
+            let chosen = ui.add_enabled(on, egui::Button::new(name)).clicked();
+            if chosen {
+                response.request_focus(); // the menu has taken it, and the command goes to the field that has it
+                ui.close();
+            }
+            chosen
+        };
+        if command(ui, "Cut", selected) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestCut);
+        }
+        if command(ui, "Copy", selected) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestCopy);
+        }
+        if command(ui, "Paste", true) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+        }
+        all = command(ui, "Select all", !text.is_empty());
+    });
+    let left = response.lost_focus();
+    if all {
+        let end = egui::text::CCursor::new(text.chars().count());
+        let range = egui::text::CCursorRange::two(egui::text::CCursor::new(0), end);
+        output.state.cursor.set_char_range(Some(range));
+        output.state.store(ui.ctx(), response.id);
+    }
+    left
+}
+
 pub fn frame(painter: &Painter, rect: Rect) {
     painter.rect_stroke(rect, 0.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
 }

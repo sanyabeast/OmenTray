@@ -77,10 +77,8 @@ impl View {
         });
         if self.key == Key::Command {
             ui.horizontal(|ui| {
-                let field = egui::TextEdit::singleline(&mut self.command)
-                    .hint_text("a program, a path with spaces in quotes")
-                    .desired_width(ui.available_width() - 90.0);
-                changed |= ui.add(field).lost_focus();
+                let width = ui.available_width() - 90.0;
+                changed |= panel::edit(ui, &mut self.command, width, "a program, a path with spaces in quotes");
                 if button(ui, "Browse...", false, QUIET) && self.browsing.is_none() {
                     let (tx, rx) = channel();
                     let ctx = ui.ctx().clone();

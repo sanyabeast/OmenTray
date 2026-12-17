@@ -13,7 +13,7 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.38.1", default-features = false, features = ["clipboard", "glow", "default_fonts"] }
 
 [dependencies.windows]
 version = "0.101"

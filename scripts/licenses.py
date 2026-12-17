@@ -35,9 +35,13 @@ for title, file in own:
 
 with open(sys.argv[1], "w", encoding="utf8", newline="\n") as out:
     out.write("OmenTray contains or uses the following work of other people.\n")
-    assert all("Apache-2.0" in m for m in missing), missing
-    if missing:
-        out.write("\nThese packages do not include a licence text; they are used under Apache-2.0, which is below:\n  " + "\n  ".join(missing) + "\n")
+    # Their texts come with other packages
+    for licence, words in (("Apache-2.0", "Apache License"), ("BSL-1.0", "Boost Software License - Version 1.0")):
+        group = [m for m in missing if licence in m]
+        if group:
+            assert any(words in text for text in texts), licence
+            out.write(f"\nThese packages do not include a licence text; they are used under {licence}, which is below:\n  " + "\n  ".join(group) + "\n")
+    assert all("Apache-2.0" in m or "BSL-1.0" in m for m in missing), missing
     for text, names in texts.items():
         out.write("\n" + "=" * 100 + "\n" + "\n".join(names) + "\n" + "-" * 100 + "\n" + text + "\n")
 print(len(texts), "texts,", len(missing), "packages without a text:", *missing, sep="\n  ")

@@ -39,6 +39,10 @@ pub fn show(ui: &mut egui::Ui, view: &mut View, options: &mut Options) -> bool {
     let old = *options;
     panel::section(ui, small("Tray icon", QUIET), LINE, |ui| tray_icon(ui, options));
     panel::section(ui, small("Calculator key", QUIET), LINE, |ui| view.calculator_key(ui));
+    panel::section(ui, small("Sleep", QUIET), LINE, |ui| {
+        ui.checkbox(&mut options.pointers_off, "The mouse and the touchpad do not wake the laptop");
+        panel::note(ui, "They are off while the screen is off, also when it goes dark by itself. Any key wakes it.");
+    });
     panel::note(ui, &format!("OmenTray {}, commit {}", env!("CARGO_PKG_VERSION"), env!("COMMIT")));
     *options != old
 }

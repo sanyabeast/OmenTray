@@ -17,6 +17,7 @@ mod palette;
 mod panel;
 pub mod plan;
 mod plan_view;
+pub mod pointers;
 pub mod power;
 mod power_view;
 pub mod rules;

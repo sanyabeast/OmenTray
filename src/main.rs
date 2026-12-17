@@ -7,6 +7,7 @@ use omentray::key;
 use omentray::link::{FromWindow, ToWindow};
 use omentray::load_test;
 use omentray::plan::HERTZ;
+use omentray::pointers::Pointers;
 use omentray::settings::Middle;
 use omentray::wheel;
 use omentray::worker::{Command, Worker};
@@ -17,6 +18,8 @@ use std::time::Duration;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::PtInRect;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
+use windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY};
@@ -40,6 +43,7 @@ const WHEEL_STEP: i32 = 5;
 
 thread_local! {
     static WORKER: RefCell<Option<Worker>> = const { RefCell::new(None) };
+    static POINTERS: RefCell<Option<Pointers>> = const { RefCell::new(None) };
     static WINDOW: RefCell<Option<Window>> = const { RefCell::new(None) };
     /// The icon in the tray, and the mode and GPU boost that it was drawn for.
     static ICON: Cell<Option<(HICON, Mode, bool)>> = const { Cell::new(None) };
@@ -124,7 +128,11 @@ fn run() -> windows::core::Result<()> {
         let worker = Worker::start(move || {
             let _ = PostMessageW(Some(HWND(target as *mut _)), WM_STATUS, WPARAM(0), LPARAM(0));
         });
+        let notes = worker.clone();
+        POINTERS.set(Some(Pointers::start(move |text| notes.send(Command::Note(text)))));
         WORKER.set(Some(worker));
+        // The message about sleep comes minutes after the screen goes dark, too late for the mouse
+        let _ = RegisterPowerSettingNotification(hwnd.into(), &GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         key::watch(move || {
             let _ = PostMessageW(Some(HWND(target as *mut _)), WM_OMEN_KEY, WPARAM(0), LPARAM(0));
         });
@@ -144,7 +152,19 @@ fn worker() -> Option<Worker> {
     WORKER.with_borrow(|w| w.clone())
 }
 
+fn screen_changed(on: bool) {
+    let wanted = worker().is_some_and(|w| w.settings().options.pointers_off);
+    POINTERS.with_borrow(|p| match p {
+        Some(p) if on => p.on(),
+        Some(p) if wanted => p.off(),
+        _ => {}
+    });
+}
+
 fn stop_worker() {
+    if let Some(p) = POINTERS.take() {
+        p.quit();
+    }
     if let Some(w) = WORKER.take() {
         w.send_and_wait(Command::Quit, Duration::from_secs(10));
     }
@@ -449,11 +469,18 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
                 }
             }
             WM_POWERBROADCAST => {
+                if wp.0 as u32 == PBT_POWERSETTINGCHANGE && lp.0 != 0 {
+                    let setting = &*(lp.0 as *const POWERBROADCAST_SETTING);
+                    if setting.PowerSetting == GUID_CONSOLE_DISPLAY_STATE {
+                        screen_changed(setting.Data[0] != 0); // 0 off, 1 on, 2 dimmed
+                    }
+                }
                 if let Some(w) = worker() {
                     match wp.0 as u32 {
                         PBT_APMSUSPEND => w.send_and_wait(Command::Suspend, Duration::from_millis(1500)),
                         PBT_APMPOWERSTATUSCHANGE => w.send(Command::PowerChanged),
                         PBT_APMRESUMEAUTOMATIC => w.send(Command::Resume),
+                        PBT_APMRESUMESUSPEND => screen_changed(true), // the user is here
                         _ => {}
                     }
                 }

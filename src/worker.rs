@@ -41,6 +41,8 @@ pub enum Command {
     BrightnessBy(i32),
     Hertz(u32),
     NightLight,
+    /// A line for the log.
+    Note(String),
     /// Windows says that something about the power has changed.
     PowerChanged,
     /// Whether the window is open and wants live data.
@@ -371,6 +373,10 @@ impl Engine {
             }
             Command::Hertz(hertz) => screen::set_hertz(hertz),
             Command::NightLight => night_light::toggle(),
+            Command::Note(text) => {
+                self.note(&text);
+                Ok(())
+            }
             Command::PowerChanged => self.tick(),
             Command::Watch(on) => {
                 self.watched = on;

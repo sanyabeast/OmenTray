@@ -36,17 +36,20 @@ pub struct Options {
     /// The mouse wheel over the tray icon changes the brightness.
     pub wheel: bool,
     pub middle: Middle,
+    /// The mouse and the touchpad are off while the screen is, so they cannot wake the laptop.
+    pub pointers_off: bool,
 }
 
 impl Options {
     pub fn encode(&self) -> String {
-        format!("{},{}", self.wheel as u8, self.middle.name())
+        format!("{},{},{}", self.wheel as u8, self.middle.name(), self.pointers_off as u8)
     }
 
     pub fn decode(text: &str) -> Option<Self> {
-        let (wheel, middle) = text.split_once(',')?;
+        let mut fields = text.split(',');
+        let (wheel, middle) = (fields.next()?, fields.next()?);
         let middle = Middle::ALL.into_iter().find(|m| m.name() == middle).unwrap_or_default();
-        Some(Self { wheel: wheel == "1", middle })
+        Some(Self { wheel: wheel == "1", middle, pointers_off: fields.next() == Some("1") }) // not in old files
     }
 }
 
@@ -115,7 +118,7 @@ mod tests {
         assert_eq!(Settings::load(&path), Settings::default());
         let curves = Curves::decode("50:20,90:60;45:15,80:60").unwrap();
         let plans = Plans::decode("Custom,-,-,100;Quiet,Better battery,Off,40").unwrap();
-        let options = Options { wheel: true, middle: Middle::NightLight };
+        let options = Options { wheel: true, middle: Middle::NightLight, pointers_off: true };
         let mut s = Settings { mode: Mode::Custom, boost: true, curves, log: true, plans, options, plugged: Some(false) };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);

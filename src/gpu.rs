@@ -43,10 +43,11 @@ impl GpuSensor {
         }
     }
 
+    /// A GPU that is just waking up says 0 °C for a moment: that is no reading.
     pub fn temperature(&self) -> Option<u8> {
         let mut value = 0;
         let code = unsafe { (self.temperature)(self.device, 0, &mut value) };
-        (code == 0).then_some(value.min(255) as u8)
+        (code == 0 && value > 0).then_some(value.min(255) as u8)
     }
 
     /// The driver says 590 W while the GPU is falling asleep (HWiNFO shows the same), so anything impossible is dropped.

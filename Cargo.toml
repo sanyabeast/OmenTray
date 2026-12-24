@@ -1,6 +1,6 @@
 [package]
 name = "omentray"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 description = "Fan and power control in the tray for one HP OMEN 16 laptop (board 8BAB)"
 license = "MIT"

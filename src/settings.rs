@@ -3,6 +3,7 @@
 use crate::control::Mode;
 use crate::curve::Curves;
 use crate::plan::Plans;
+use crate::stealth::{Before, Stealth};
 use std::path::{Path, PathBuf};
 
 /// What a click on the tray icon with the middle button switches.
@@ -14,10 +15,11 @@ pub enum Middle {
     Auto,
     Custom,
     NightLight,
+    Stealth,
 }
 
 impl Middle {
-    pub const ALL: [Self; 5] = [Self::Nothing, Self::Boost, Self::Auto, Self::Custom, Self::NightLight];
+    pub const ALL: [Self; 6] = [Self::Nothing, Self::Boost, Self::Auto, Self::Custom, Self::NightLight, Self::Stealth];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -26,6 +28,7 @@ impl Middle {
             Self::Auto => "Auto",
             Self::Custom => "Custom",
             Self::NightLight => "Night light",
+            Self::Stealth => "Stealth",
         }
     }
 }
@@ -38,18 +41,21 @@ pub struct Options {
     pub middle: Middle,
     /// The mouse and the touchpad are off while the screen is, so they cannot wake the laptop.
     pub pointers_off: bool,
+    pub stealth: Stealth,
 }
 
 impl Options {
     pub fn encode(&self) -> String {
-        format!("{},{},{}", self.wheel as u8, self.middle.name(), self.pointers_off as u8)
+        format!("{},{},{},{}", self.wheel as u8, self.middle.name(), self.pointers_off as u8, self.stealth.encode())
     }
 
     pub fn decode(text: &str) -> Option<Self> {
         let mut fields = text.split(',');
         let (wheel, middle) = (fields.next()?, fields.next()?);
         let middle = Middle::ALL.into_iter().find(|m| m.name() == middle).unwrap_or_default();
-        Some(Self { wheel: wheel == "1", middle, pointers_off: fields.next() == Some("1") }) // not in old files
+        // The rest is not in old files
+        let pointers_off = fields.next() == Some("1");
+        Some(Self { wheel: wheel == "1", middle, pointers_off, stealth: Stealth::decode(fields).unwrap_or_default() })
     }
 }
 
@@ -63,6 +69,8 @@ pub struct Settings {
     pub options: Options,
     /// The power source last seen, to notice a change that happened while the app was not running.
     pub plugged: Option<bool>,
+    /// Stealth is on.
+    pub stealth: Option<Before>,
 }
 
 pub fn default_path() -> Option<PathBuf> {
@@ -81,6 +89,7 @@ impl Settings {
                 Some(("plans", v)) => s.plans = Plans::decode(v).unwrap_or_default(),
                 Some(("options", v)) => s.options = Options::decode(v).unwrap_or_default(),
                 Some(("plugged", v)) => s.plugged = Some(v == "1"),
+                Some(("stealth", v)) => s.stealth = Before::decode(v),
                 Some(("curves", v)) => s.curves = Curves::decode(v).unwrap_or_default(),
                 _ => {}
             }
@@ -97,6 +106,9 @@ impl Settings {
         );
         if let Some(plugged) = self.plugged {
             text += &format!("plugged={}\n", plugged as u8);
+        }
+        if let Some(before) = &self.stealth {
+            text += &format!("stealth={}\n", before.encode());
         }
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -118,13 +130,18 @@ mod tests {
         assert_eq!(Settings::load(&path), Settings::default());
         let curves = Curves::decode("50:20,90:60;45:15,80:60").unwrap();
         let plans = Plans::decode("Custom,-,-,100;Quiet,Better battery,Off,40").unwrap();
-        let options = Options { wheel: true, middle: Middle::NightLight, pointers_off: true };
-        let mut s = Settings { mode: Mode::Custom, boost: true, curves, log: true, plans, options, plugged: Some(false) };
+        let stealth = Stealth { fans: Some(Mode::Quiet), turbo_off: false, brightness: Some(35), night_light: false };
+        let options = Options { wheel: true, middle: Middle::Stealth, pointers_off: true, stealth };
+        let before = Before { set: stealth, turbo: [Some(2), None], mode: Some(Mode::Cool), ..Default::default() };
+        let mut s = Settings {
+            mode: Mode::Custom, boost: true, curves, log: true, plans, options, plugged: Some(false), stealth: Some(before),
+        };
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path), s);
         s.mode = Mode::Max;
         s.save(&path).unwrap();
         assert_eq!(Settings::load(&path).mode, Mode::Auto);
+        assert_eq!(Options::decode("1,Auto"), Some(Options { wheel: true, middle: Middle::Auto, ..Default::default() }));
         std::fs::write(&path, "mode=Nope\nboost=1\ncurves=1:2").unwrap();
         assert_eq!(Settings::load(&path), Settings { boost: true, ..Default::default() });
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();

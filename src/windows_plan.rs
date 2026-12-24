@@ -24,7 +24,7 @@ impl PowerMode {
 }
 
 impl Turbo {
-    fn index(self) -> u32 {
+    pub fn index(self) -> u32 {
         match self {
             Self::Off => 0,
             Self::Efficient => 4, // "Efficient aggressive"
@@ -103,10 +103,15 @@ pub fn present_brightness(online: bool) -> Option<u8> {
 
 /// Writes Turbo Boost, the CPU limit and brightness to the active Windows plan, which has a value for each power source.
 pub fn write(online: bool, plan: &Plan) -> Result<()> {
+    write_values(online, plan.turbo.map(Turbo::index), plan.cpu_limit, plan.brightness)
+}
+
+/// The same with the number of the Turbo Boost mode, for one that has no name here.
+pub fn write_values(online: bool, turbo: Option<u32>, cpu_limit: Option<u32>, brightness: Option<u8>) -> Result<()> {
     let wanted = [
-        (PROCESSOR, BOOST_MODE, plan.turbo.map(Turbo::index)),
-        (PROCESSOR, CPU_LIMIT, plan.cpu_limit),
-        (DISPLAY, BRIGHTNESS, plan.brightness.map(u32::from)),
+        (PROCESSOR, BOOST_MODE, turbo),
+        (PROCESSOR, CPU_LIMIT, cpu_limit),
+        (DISPLAY, BRIGHTNESS, brightness.map(u32::from)),
     ];
     let id = active_scheme()?;
     unsafe {

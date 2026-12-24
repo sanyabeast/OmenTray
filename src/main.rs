@@ -34,6 +34,7 @@ const WM_WINDOW_CLOSED: u32 = WM_APP + 3;
 const WM_OMEN_KEY: u32 = WM_APP + 4;
 const ID_MODE: usize = 100; // + index in Mode::ALL
 const ID_BOOST: usize = 200;
+const ID_STEALTH: usize = 250;
 const ID_QUIT: usize = 300;
 const ID_WINDOW: usize = 400;
 const ID_LOG: usize = 500;
@@ -48,8 +49,8 @@ thread_local! {
     static WORKER: RefCell<Option<Worker>> = const { RefCell::new(None) };
     static POINTERS: RefCell<Option<Pointers>> = const { RefCell::new(None) };
     static WINDOW: RefCell<Option<Window>> = const { RefCell::new(None) };
-    /// The icon in the tray, and the mode and GPU boost that it was drawn for.
-    static ICON: Cell<Option<(HICON, Mode, bool)>> = const { Cell::new(None) };
+    /// The icon in the tray, and the mode, GPU boost and Stealth that it was drawn for.
+    static ICON: Cell<Option<(HICON, Mode, bool, bool)>> = const { Cell::new(None) };
     /// While the pointer is over the icon: where that is, and the part of a notch not used yet.
     static WHEEL: Cell<Option<(RECT, i32)>> = const { Cell::new(None) };
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
@@ -260,8 +261,8 @@ fn describe(s: &Status) -> String {
     )
 }
 
-fn create_icon(status: &Status) -> HICON {
-    let pixels = icon::draw(status.mode, status.boost);
+fn create_icon(status: &Status, stealth: bool) -> HICON {
+    let pixels = icon::draw(status.mode, status.boost, stealth);
     let mask = [0u8; icon::SIZE * icon::SIZE / 8];
     let side = icon::SIZE as i32;
     unsafe { CreateIcon(None, side, side, 1, 32, mask.as_ptr(), pixels.as_ptr()) }.unwrap_or_default()
@@ -271,9 +272,10 @@ unsafe fn update_tray(hwnd: HWND, action: NOTIFY_ICON_MESSAGE) {
     let Some(worker) = worker() else { return };
     let status = worker.status();
     let old = ICON.get();
-    let drawn = old.filter(|(_, mode, boost)| (*mode, *boost) == (status.mode, status.boost));
+    let stealth = worker.settings().stealth.is_some();
+    let drawn = old.filter(|(_, mode, boost, pale)| (*mode, *boost, *pale) == (status.mode, status.boost, stealth));
     unsafe {
-        let new = drawn.map_or_else(|| create_icon(&status), |d| d.0);
+        let new = drawn.map_or_else(|| create_icon(&status, stealth), |d| d.0);
         let mut data = NOTIFYICONDATAW {
             cbSize: size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: hwnd,
@@ -285,6 +287,9 @@ unsafe fn update_tray(hwnd: HWND, action: NOTIFY_ICON_MESSAGE) {
         };
         let last = data.szTip.len() - 1;
         let mut tip = describe(&status);
+        if stealth {
+            tip = tip.replacen('\n', ", Stealth\n", 1);
+        }
         if let Some(brightness) = worker.brightness() {
             tip += &format!("\nBrightness {brightness} %");
         }
@@ -293,7 +298,7 @@ unsafe fn update_tray(hwnd: HWND, action: NOTIFY_ICON_MESSAGE) {
         }
         let _ = Shell_NotifyIconW(action, &data);
         if drawn.is_none() {
-            ICON.set((!new.is_invalid()).then_some((new, status.mode, status.boost)));
+            ICON.set((!new.is_invalid()).then_some((new, status.mode, status.boost, stealth)));
             if let Some((old, ..)) = old {
                 let _ = DestroyIcon(old);
             }
@@ -349,13 +354,15 @@ fn middle_click() {
         Middle::Auto => Command::ToggleMode(Mode::Auto),
         Middle::Custom => Command::ToggleMode(Mode::Custom),
         Middle::NightLight => Command::NightLight,
+        Middle::Stealth => Command::Stealth,
     });
 }
 
 unsafe fn show_menu(hwnd: HWND) -> windows::core::Result<()> {
     let Some(worker) = worker() else { return Ok(()) };
     let s = worker.status();
-    let logging = worker.settings().log;
+    let settings = worker.settings();
+    let logging = settings.log;
     unsafe {
         let menu = CreatePopupMenu()?;
         let add = |flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
@@ -391,6 +398,7 @@ unsafe fn show_menu(hwnd: HWND) -> windows::core::Result<()> {
         add(MF_UNCHECKED, ID_WINDOW, "Fan curves...")?;
         let boost = if s.boost == s.boost_wanted { "GPU boost\t140 W" } else { "GPU boost (waiting)\t140 W" };
         add(checked(s.boost_wanted), ID_BOOST, boost)?;
+        add(checked(settings.stealth.is_some()), ID_STEALTH, "Stealth\tquiet and dark")?;
         add(checked(logging), ID_LOG, "Write log")?;
         separator()?;
         let bin = CreatePopupMenu()?;
@@ -412,6 +420,7 @@ unsafe fn show_menu(hwnd: HWND) -> windows::core::Result<()> {
         match chosen {
             ID_BOOST => worker.send(Command::Boost(!s.boost_wanted)),
             ID_LOG => worker.send(Command::Log(!logging)),
+            ID_STEALTH => worker.send(Command::Stealth),
             ID_QUIT => DestroyWindow(hwnd)?,
             ID_BIN_OPEN => {
                 if let Err(e) = recycle_bin::open() {

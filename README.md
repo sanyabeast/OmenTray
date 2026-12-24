@@ -41,13 +41,14 @@ If you want to adapt the app to another board, start with `src/board.rs` and `sr
 - **GPU boost.** Raises the power limit of the GPU from 80 to 140 W. The BIOS refuses this on battery, so the app waits until the laptop is plugged in.
 - **Power.** Battery charge, health and time left, and how many watts go to the CPU cores, the rest of the chip, the built-in graphics, the NVIDIA GPU and the backlight.
 - **Plans.** Fan mode, Windows power mode, Turbo Boost, CPU frequency limit, refresh rate and brightness, switched when you plug in or unplug.
-- **Tray icon.** Its colour shows the mode, a yellow dot GPU boost. The mouse wheel over it can change the brightness, and a middle click can switch GPU boost, a mode or Night light.
+- **Tray icon.** Its colour shows the mode, a yellow dot GPU boost. The mouse wheel over it can change the brightness, and a middle click can switch GPU boost, a mode, Night light or Stealth.
+- **Stealth.** One switch for a laptop that stays on but should be quiet and dark, at night for example: Turbo Boost off, lower brightness, Night light on and a fan mode, each of them optional. Switching it off puts back what it changed.
 - **Recycle Bin.** The tray menu shows how much is in it, opens it and empties it.
 - **Keys.** The Omen key opens the window. The calculator key can open Task Manager or any command.
 - **Sleep.** The mouse and the touchpad can be switched off while the screen is off, so that they do not wake the laptop in a bag. A key or the power button still wakes it.
 - **Log.** If you switch it on, one CSV file a day with temperatures, speeds and watts in `%APPDATA%\OmenTray\logs`.
 
-On Exit the fans go back to the firmware and the GPU to 80 W; before sleep the fans go back too. The Windows settings you chose on the Plans tab and the calculator key stay. The app does not use the network.
+On Exit the fans go back to the firmware, the GPU to 80 W and Stealth is switched off; before sleep the fans go back too. The Windows settings you chose on the Plans tab and the calculator key stay. The app does not use the network.
 
 ## Install
 

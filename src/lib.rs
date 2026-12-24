@@ -26,6 +26,7 @@ mod scene;
 pub mod screen;
 pub mod settings;
 mod settings_view;
+pub mod stealth;
 pub mod wheel;
 pub mod window;
 pub mod windows_plan;

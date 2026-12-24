@@ -60,7 +60,7 @@ fn column(ui: &mut egui::Ui, plan: &mut Plan, brightness: u8) -> bool {
 
 /// A button for "not set" and a slider. Returns the new value, and whether it is final: not at every step of a drag.
 #[allow(clippy::too_many_arguments)]
-fn slider(
+pub fn slider(
     ui: &mut egui::Ui, title: &str, unset: &str, value: Option<u32>, otherwise: u32,
     range: std::ops::RangeInclusive<u32>, step: f64, text: impl Fn(f64) -> String + 'static,
 ) -> Option<(Option<u32>, bool)> {
@@ -86,7 +86,7 @@ fn slider(
     .inner
 }
 
-fn choice<T: Copy + PartialEq>(
+pub fn choice<T: Copy + PartialEq>(
     ui: &mut egui::Ui, title: &str, value: &mut Option<T>, all: &[T], name: fn(T) -> &'static str,
 ) -> bool {
     let old = *value;

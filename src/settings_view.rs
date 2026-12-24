@@ -2,7 +2,10 @@
 
 use crate::accent;
 use crate::calculator_key::{self, TASK_MANAGER};
+use crate::control::Mode;
+use crate::plan_view::{choice, slider};
 use crate::settings::{Middle, Options};
+use crate::stealth::Stealth;
 use crate::panel::{self, LINE, QUIET, button, small};
 use crate::window::WARNING;
 use eframe::egui::{self, RichText};
@@ -38,6 +41,7 @@ impl Default for View {
 pub fn show(ui: &mut egui::Ui, view: &mut View, options: &mut Options) -> bool {
     let old = *options;
     panel::section(ui, small("Tray icon", QUIET), LINE, |ui| tray_icon(ui, options));
+    panel::section(ui, small("Stealth", QUIET), LINE, |ui| stealth(ui, &mut options.stealth));
     panel::section(ui, small("Calculator key", QUIET), LINE, |ui| view.calculator_key(ui));
     panel::section(ui, small("Sleep", QUIET), LINE, |ui| {
         ui.checkbox(&mut options.pointers_off, "The mouse and the touchpad do not wake the laptop");
@@ -64,8 +68,25 @@ fn tray_icon(ui: &mut egui::Ui, options: &mut Options) {
         Middle::Auto => "To Auto, and back to the mode before it. Waits while the CPU or the GPU is above 65 °C.",
         Middle::Custom => "To Custom, and back to the mode before it.",
         Middle::NightLight => "On and off. Windows has no official way for this, so an update may break it.",
+        Middle::Stealth => "On and off: what it switches is chosen below.",
     };
     panel::note(ui, note);
+}
+
+/// What Stealth switches.
+fn stealth(ui: &mut egui::Ui, set: &mut Stealth) {
+    panel::note(ui, "For a laptop that stays on but should be quiet and dark, at night for example. Switched in the tray menu.");
+    ui.add_space(4.0);
+    ui.checkbox(&mut set.turbo_off, "Turbo Boost off: the CPU stays cool, so the fans stay slow");
+    ui.checkbox(&mut set.night_light, "Night light on");
+    ui.add_space(4.0);
+    choice(ui, "Fans", &mut set.fans, &[Mode::Auto, Mode::Quiet, Mode::Cool, Mode::Custom], Mode::name);
+    let now = set.brightness.map(u32::from);
+    if let Some((value, _)) = slider(ui, "Brightness", "Keep", now, 20, 0..=100, 5.0, |v| format!("{v:.0} %")) {
+        set.brightness = value.map(|b| b as u8);
+    }
+    panel::note(ui, "Switching it off, and Exit, put back what it changed and you have not changed since.");
+    panel::note(ui, "A change here works the next time Stealth is switched on.");
 }
 
 impl View {

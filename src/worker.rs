@@ -12,6 +12,7 @@ use crate::power::{History, Power, PowerReader};
 use crate::rules::Rules;
 use crate::screen;
 use crate::settings::{Options, Settings, default_path};
+use crate::stealth::{Before, back};
 use crate::windows_plan;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -41,6 +42,8 @@ pub enum Command {
     BrightnessBy(i32),
     Hertz(u32),
     NightLight,
+    /// On or off.
+    Stealth,
     /// A line for the log.
     Note(String),
     /// Windows says that something about the power has changed.
@@ -225,9 +228,10 @@ impl Engine {
 
     /// Restores what was chosen last time; every step is tried even if another fails.
     fn start(&mut self) -> Result<()> {
+        let stealth = self.stealth_off(true); // left on by a crash
         let mode = self.settings.mode;
         let first = self.tick();
-        first.and(if mode != Mode::Auto { self.c.set_mode(mode, Instant::now()) } else { Ok(()) })
+        stealth.and(first).and(if mode != Mode::Auto { self.c.set_mode(mode, Instant::now()) } else { Ok(()) })
     }
 
     fn save(&self) -> Result<()> {
@@ -255,6 +259,72 @@ impl Engine {
         Ok(())
     }
 
+    fn stealth_on(&mut self) -> Result<()> {
+        let set = self.settings.options.stealth;
+        let mut before = Before { set, ..Default::default() };
+        let mut done = Ok(());
+        // Both power sources, so that plugging in or unplugging changes nothing
+        for online in [false, true] {
+            let source = online as usize;
+            if set.turbo_off {
+                before.turbo[source] = windows_plan::present_turbo(online);
+            }
+            if set.brightness.is_some() {
+                before.brightness[source] = windows_plan::present_brightness(online);
+            }
+            // Only what can be put back
+            let (turbo, brightness) = (before.turbo[source].map(|_| 0), before.brightness[source].and(set.brightness));
+            done = done.and(windows_plan::write_values(online, turbo, None, brightness));
+        }
+        if set.night_light {
+            match night_light::is_on() {
+                Ok(true) => {}
+                Ok(false) => {
+                    let switched = night_light::set(true);
+                    before.night_light = switched.is_ok();
+                    done = done.and(switched);
+                }
+                Err(e) => done = done.and(Err(e)),
+            }
+        }
+        if let Some(mode) = set.fans.filter(|m| *m != self.settings.mode) {
+            before.mode = Some(self.settings.mode).map(|m| if m == Mode::Max { Mode::Auto } else { m });
+            self.rules.wish_mode(Some(mode)); // follows at once, unless the fans are too hot for Auto
+        }
+        self.settings.stealth = Some(before);
+        self.measured = None;
+        self.note(&format!("stealth on, {}", before.encode()));
+        done.and(self.save())
+    }
+
+    /// Puts back what Stealth has changed and nobody has changed since. `leaving`: no fan command follows, as the
+    /// app is starting or closing; only the mode is remembered.
+    fn stealth_off(&mut self, leaving: bool) -> Result<()> {
+        let Some(before) = self.settings.stealth.take() else { return Ok(()) };
+        let set = before.set;
+        let mut done = Ok(());
+        for online in [false, true] {
+            let source = online as usize;
+            let turbo = back(windows_plan::present_turbo(online), 0, before.turbo[source]);
+            let brightness = set.brightness.and_then(|b| back(windows_plan::present_brightness(online), b, before.brightness[source]));
+            done = done.and(windows_plan::write_values(online, turbo, None, brightness));
+        }
+        if before.night_light && night_light::is_on() == Ok(true) {
+            done = done.and(night_light::set(false));
+        }
+        if set.fans.is_some() {
+            let mode = before.mode.filter(|_| Some(self.settings.mode) == set.fans);
+            if !leaving {
+                self.rules.wish_mode(mode); // also gives up a mode of Stealth that was still waiting
+            } else if let Some(mode) = mode {
+                self.settings.mode = mode;
+            }
+        }
+        self.measured = None;
+        self.note("stealth off");
+        done.and(self.save())
+    }
+
     /// True if there is a new measurement.
     fn measure(&mut self) -> bool {
         if self.measured.is_some_and(|t| t.elapsed() < MEASURE) {
@@ -278,10 +348,16 @@ impl Engine {
         let mut done = Ok(());
         // Without a charge the battery did not answer, and the power source is a guess
         if self.power.charge.is_some()
-            && let Some(plan) = self.rules.new_source(&mut self.settings, online)
+            && let Some(mut plan) = self.rules.new_source(&mut self.settings, online)
         {
             let source = if online { "plugged in" } else { "on battery" };
             self.note(&format!("{source}, plan {}", plan.encode()));
+            if let Some(before) = &mut self.settings.stealth {
+                before.absorb(online, true, &mut plan);
+                if before.set.fans.is_some() {
+                    self.rules.wish_mode(before.set.fans);
+                }
+            }
             done = self.save().and(windows_plan::write(online, &plan));
             done = done.and(plan.power_mode.map_or(Ok(()), windows_plan::set_power_mode));
             done = done.and(plan.hertz.map_or(Ok(()), screen::set_hertz));
@@ -336,10 +412,16 @@ impl Engine {
             }
             Command::Plan(online, plan) => {
                 let old = std::mem::replace(self.settings.plans.of_mut(online), plan);
+                let present = self.settings.plugged == Some(online);
+                let (mut plan, mut fans_held) = (plan, false);
+                if let Some(before) = &mut self.settings.stealth {
+                    before.absorb(online, present, &mut plan);
+                    fans_held = before.set.fans.is_some();
+                }
                 let mut done = self.save().and(windows_plan::write(online, &plan));
                 // The rest has no place of its own for the other power source
-                if self.settings.plugged == Some(online) {
-                    if plan.mode != old.mode {
+                if present {
+                    if plan.mode != old.mode && !fans_held {
                         self.rules.wish_mode(plan.mode);
                     }
                     if let Some(mode) = plan.power_mode.filter(|m| Some(*m) != old.power_mode) {
@@ -373,6 +455,8 @@ impl Engine {
             }
             Command::Hertz(hertz) => screen::set_hertz(hertz),
             Command::NightLight => night_light::toggle(),
+            Command::Stealth if self.settings.stealth.is_some() => self.stealth_off(false),
+            Command::Stealth => self.stealth_on(),
             Command::Note(text) => {
                 self.note(&text);
                 Ok(())
@@ -428,6 +512,7 @@ fn run(rx: Receiver<Command>, settings: Settings, shared: &Mutex<Shared>, notify
 
         result = match rx.recv_timeout(engine.pause()) {
             Ok(Command::Quit(done)) => {
+                let _ = engine.stealth_off(true);
                 let _ = engine.c.shutdown();
                 let _ = done.send(());
                 return;
@@ -435,6 +520,7 @@ fn run(rx: Receiver<Command>, settings: Settings, shared: &Mutex<Shared>, notify
             Ok(command) => engine.carry_out(command),
             Err(RecvTimeoutError::Timeout) => engine.tick(),
             Err(RecvTimeoutError::Disconnected) => {
+                let _ = engine.stealth_off(true);
                 let _ = engine.c.shutdown();
                 return;
             }

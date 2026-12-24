@@ -1,4 +1,4 @@
-//! Tray icon: a rhombus coloured by mode, with a yellow dot for GPU boost.
+//! Tray icon: a rhombus coloured by mode, with a yellow dot for GPU boost; pale while Stealth is on.
 
 use crate::accent;
 use crate::control::Mode;
@@ -25,7 +25,8 @@ fn color(mode: Mode) -> Color32 {
 }
 
 /// Top-down BGRA pixels.
-pub fn draw(mode: Mode, boost: bool) -> Vec<u8> {
+pub fn draw(mode: Mode, boost: bool, pale: bool) -> Vec<u8> {
+    let strength = if pale { 0.45 } else { 1.0 };
     let [r, g, b, _] = color(mode).to_array();
     let [dot_r, dot_g, dot_b, _] = palette::YELLOW.to_array();
     let mut out = Vec::with_capacity(SIZE * SIZE * 4);
@@ -38,7 +39,7 @@ pub fn draw(mode: Mode, boost: bool) -> Vec<u8> {
             out.extend([dot_b, dot_g, dot_r, (dot * 255.0) as u8]);
         } else {
             let gap = if boost { circle(DOT.1 + 1.5) } else { 0.0 }; // keeps the dot apart from the rhombus
-            out.extend([b, g, r, (alpha as f32 * (1.0 - gap)) as u8]);
+            out.extend([b, g, r, (alpha as f32 * (1.0 - gap) * strength) as u8]);
         }
     }
     out

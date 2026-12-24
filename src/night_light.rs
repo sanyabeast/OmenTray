@@ -21,15 +21,30 @@ const REST: [u8; 4] = [0x43, 0x42, 0x01, 0x00];
 const ON: [u8; 2] = [0x10, 0x00];
 const FLAG: usize = LENGTH + 1 + REST.len();
 
-pub fn toggle() -> Result<()> {
+fn read() -> Result<Vec<u8>> {
     let mut data = [0u8; 256];
     let mut size = data.len() as u32;
     let buffer = Some(data.as_mut_ptr().cast());
     unsafe { RegGetValueW(HKEY_CURRENT_USER, KEY, VALUE, RRF_RT_REG_BINARY, None, buffer, Some(&mut size)) }
         .ok()
         .map_err(|e| format!("Night light: {e}"))?;
+    Ok(data[..size as usize].to_vec())
+}
+
+const UNKNOWN: &str = "Night light: unknown format, nothing changed";
+
+pub fn is_on() -> Result<bool> {
+    let data = read()?;
+    Ok(toggled(&data, 0).ok_or(UNKNOWN)?.len() < data.len())
+}
+
+pub fn set(on: bool) -> Result<()> {
+    if is_on()? == on { Ok(()) } else { toggle() }
+}
+
+pub fn toggle() -> Result<()> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let new = toggled(&data[..size as usize], now).ok_or("Night light: unknown format, nothing changed")?;
+    let new = toggled(&read()?, now).ok_or(UNKNOWN)?;
     unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, KEY, VALUE, REG_BINARY.0, Some(new.as_ptr().cast()), new.len() as u32) }
         .ok()
         .map_err(|e| format!("Night light: {e}"))
@@ -69,6 +84,17 @@ fn toggled(data: &[u8], now: u64) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Prints what this laptop says now, changes nothing: `cargo test --lib -- --ignored --nocapture reads_this_laptop`.
+    #[test]
+    #[ignore]
+    fn reads_this_laptop() {
+        println!("night light on: {:?}", is_on());
+        for online in [false, true] {
+            let (turbo, brightness) = (crate::windows_plan::present_turbo(online), crate::windows_plan::present_brightness(online));
+            println!("plugged in {online}: turbo {turbo:?}, brightness {brightness:?}");
+        }
+    }
 
     #[test]
     fn toggles_real_data_and_refuses_the_rest() {

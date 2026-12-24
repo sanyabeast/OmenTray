@@ -94,7 +94,7 @@ fn send(message: FromWindow) {
 }
 
 pub fn run() -> Result<(), String> {
-    let mut pixels = icon::draw(Mode::Cool, false);
+    let mut pixels = icon::draw(Mode::Cool, false, false);
     pixels.chunks_exact_mut(4).for_each(|p| p.swap(0, 2)); // BGRA to RGBA
     let side = icon::SIZE as u32;
     let options = eframe::NativeOptions {
@@ -181,11 +181,17 @@ impl eframe::App for Window {
                             send(FromWindow::Plan(source, *self.plans.of(source)));
                         }
                     }
+                    // Longer than a small window: it scrolls, and the tabs stay in sight
                     Tab::Settings => {
-                        if settings_view::show(ui, &mut self.settings_view, &mut self.options) {
-                            send(FromWindow::Options(self.options));
-                        }
-                        scene::show(ui, &self.status, self.power.latest().is_some_and(|p| p.online), self.beat);
+                        egui::ScrollArea::vertical().auto_shrink(false).max_height(content.y).show(ui, |ui| {
+                            if settings_view::show(ui, &mut self.settings_view, &mut self.options) {
+                                send(FromWindow::Options(self.options));
+                            }
+                            // The picture takes the room that is left in sight, if there is enough
+                            let left = vec2(ui.available_width(), content.y - ui.min_rect().height() - ui.spacing().item_spacing.y);
+                            let online = self.power.latest().is_some_and(|p| p.online);
+                            ui.allocate_ui(left.max(vec2(0.0, 0.0)), |ui| scene::show(ui, &self.status, online, self.beat));
+                        });
                     }
                 }
             });
